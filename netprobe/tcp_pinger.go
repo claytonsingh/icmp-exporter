@@ -37,7 +37,7 @@ type TCPNative struct {
 	socket4        int
 	socket6        int
 	tcpPinger      *SafeOrderedMap[uint64, *tcpPinger]
-	started        bool
+	started        atomic.Int64
 	timeout        time.Duration
 	receiveBuffer  int
 	timestampType  int
@@ -81,10 +81,9 @@ func NewTCPNative(hardware bool, iface4 string, iface6 string, timeout int, iden
 }
 
 func (this *TCPNative) Start() {
-	if this.started {
+	if !this.started.CompareAndSwap(0, 1) {
 		return
 	}
-	this.started = true
 
 	if this.interface4 != "" {
 		if socket, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_RAW, syscall.IPPROTO_TCP); err != nil {
@@ -182,6 +181,8 @@ func (this *TCPNative) Start() {
 		go this.errorThread6()
 	}
 	go this.timeoutThread()
+
+	this.started.Store(2)
 }
 
 func (this *TCPNative) timeoutThread() {
@@ -495,4 +496,30 @@ func (this *TCPNative) GetReceivedCount() int64 {
 // GetErrorCount returns the total number of TCP socket errors
 func (this *TCPNative) GetErrorCount() int64 {
 	return this.errorCount.Load()
+}
+
+// ProbeSocketInode4 returns the inode of the TCP socket for IPv4.
+func (this *TCPNative) ProbeSocketInode4() uint64 {
+	if this.started.Load() == 2 {
+		var stat syscall.Stat_t
+		if this.socket4 > 0 {
+			if err := syscall.Fstat(this.socket4, &stat); err == nil {
+				return uint64(stat.Ino)
+			}
+		}
+	}
+	return 0
+}
+
+// ProbeSocketInode6 returns the inode of the TCP socket for IPv6.
+func (this *TCPNative) ProbeSocketInode6() uint64 {
+	if this.started.Load() == 2 {
+		var stat syscall.Stat_t
+		if this.socket6 > 0 {
+			if err := syscall.Fstat(this.socket6, &stat); err == nil {
+				return uint64(stat.Ino)
+			}
+		}
+	}
+	return 0
 }

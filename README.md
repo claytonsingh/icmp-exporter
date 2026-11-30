@@ -238,13 +238,19 @@ sqrt(
 ### Meta
 The `/metrics` endpoint provides various meta metrics for monitoring the exporter itself:
 
-In addition to metrics starting with `icmp_` and `tcp_` there are metrics for the go runtime, http server, and process.
+In addition to metrics starting with `icmp_` and `tcp_` there are metrics for the go runtime, http server, process, and sockets.
 
 - `icmp_active_probes`: Number of currently active ICMP probes
 - `icmp_packets_sent_total`: Total number of ICMP packets sent
 - `icmp_packets_recv_total`: Total number of ICMP packets received
 - `icmp_packets_error_total`: Total number of ICMP socket errors
+- `icmp_socket_receive_memory_bytes`: ICMP socket receive buffer used in bytes
+- `icmp_socket_receive_buffer_bytes`: ICMP socket receive buffer limit in bytes
+- `icmp_socket_dropped_packets_total`: Total number of ICMP socket receive packet drops
 - `tcp_active_probes`: Number of currently active TCP probes
 - `tcp_packets_sent_total`: Total number of TCP SYN packets sent
 - `tcp_packets_recv_total`: Total number of TCP SYN/ACK packets received
 - `tcp_packets_error_total`: Total number of TCP socket errors
+- `tcp_socket_receive_memory_bytes`: TCP socket receive buffer used in bytes
+- `tcp_socket_receive_buffer_bytes`: TCP socket receive buffer limit in bytes
+- `tcp_socket_dropped_packets_total`: Total number of TCP socket receive packet drops

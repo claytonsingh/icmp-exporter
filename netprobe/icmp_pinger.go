@@ -36,7 +36,7 @@ type ICMPNative struct {
 	socket4        int
 	socket6        int
 	nativePinger   *SafeOrderedMap[uint64, *nativePinger]
-	started        bool
+	started        atomic.Int64
 	timeout        time.Duration
 	receiveBuffer  int
 	identifier     uint16
@@ -84,10 +84,9 @@ func NewICMPNative(hardware bool, iface4 string, iface6 string, timeout int, ide
 }
 
 func (this *ICMPNative) Start() {
-	if this.started {
+	if !this.started.CompareAndSwap(0, 1) {
 		return
 	}
-	this.started = true
 
 	/// ICMP
 	if this.interface4 != "" {
@@ -179,6 +178,8 @@ func (this *ICMPNative) Start() {
 	}
 
 	go this.timeoutThread()
+
+	this.started.Store(2)
 }
 
 func (this *ICMPNative) timeoutThread() {
@@ -484,4 +485,30 @@ func (this *ICMPNative) GetReceivedCount() int64 {
 // GetErrorCount returns the total number of ICMP socket errors
 func (this *ICMPNative) GetErrorCount() int64 {
 	return this.errorCount.Load()
+}
+
+// ProbeSocketInode4 returns the inode of the ICMP socket for IPv4.
+func (this *ICMPNative) ProbeSocketInode4() uint64 {
+	if this.started.Load() == 2 {
+		var stat syscall.Stat_t
+		if this.socket4 > 0 {
+			if err := syscall.Fstat(this.socket4, &stat); err == nil {
+				return uint64(stat.Ino)
+			}
+		}
+	}
+	return 0
+}
+
+// ProbeSocketInode6 returns the inode of the ICMP socket for IPv6.
+func (this *ICMPNative) ProbeSocketInode6() uint64 {
+	if this.started.Load() == 2 {
+		var stat syscall.Stat_t
+		if this.socket6 > 0 {
+			if err := syscall.Fstat(this.socket6, &stat); err == nil {
+				return uint64(stat.Ino)
+			}
+		}
+	}
+	return 0
 }
