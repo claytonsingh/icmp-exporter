@@ -200,37 +200,31 @@ func (this *TCPNative) timeoutThread() {
 
 			pinger.mutex.Lock()
 
-			// Things like failed arp cause tx failures on sockets, so mark those as failed pings
-			if pinger.timestampSend == 0 || pinger.timestampSend == -1 {
-				// Increment sent packets counter
+			// Classify the probe at timeout:
+			//   - Failure: RX == 0 means no receive timestamp was recorded. This can happen
+			//     if ARP resolution fails before transmission or a sent probe gets no reply.
+			//     RX < 0 with TX <= 0 also counts as loss because neither timestamp is usable.
+			//   - Success: TX > 0 and RX >= TX means the reply has a measurable RTT.
+			//     Equal timestamps give a zero RTT at the exporter's microsecond resolution.
+			//   - Error: A reply has a positive RX but no usable TX timestamp, a positive TX
+			//     is paired with a negative RX, or both timestamps are positive and RX precedes
+			//     TX. Count a timing error and skip the probe sample.
+			if pinger.timestampRecv == 0 || (pinger.timestampRecv < 0 && pinger.timestampSend <= 0) {
 				this.sentCount.Add(1)
-
 				pinger.probe.AddSample(PingResult{
 					Success:      false,
 					RountripTime: 0,
 					Timestamp:    pinger.timestampStart,
 				})
-			} else if pinger.timestampSend > 0 && pinger.timestampRecv != -1 && (pinger.timestampRecv == 0 || pinger.timestampSend <= pinger.timestampRecv) {
-				// Increment sent packets counter
+			} else if pinger.timestampSend > 0 && pinger.timestampSend <= pinger.timestampRecv {
 				this.sentCount.Add(1)
-
-				// if both sent and recv are set then we count it as a success
-				if pinger.timestampRecv > 0 {
-					pinger.probe.AddSample(PingResult{
-						Success:      true,
-						RountripTime: pinger.timestampRecv - pinger.timestampSend,
-						Timestamp:    pinger.timestampStart,
-					})
-					this.recvCount.Add(1)
-				} else {
-					pinger.probe.AddSample(PingResult{
-						Success:      false,
-						RountripTime: 0,
-						Timestamp:    pinger.timestampStart,
-					})
-				}
+				pinger.probe.AddSample(PingResult{
+					Success:      true,
+					RountripTime: pinger.timestampRecv - pinger.timestampSend,
+					Timestamp:    pinger.timestampStart,
+				})
+				this.recvCount.Add(1)
 			} else {
-				// if there was an error dont count the packet
 				this.errorCount.Add(1)
 			}
 			pinger.mutex.Unlock()
@@ -297,7 +291,9 @@ func (this *TCPNative) Transmit(probe *PingProbe) {
 			if err := syscall.Sendto(this.socket4, this.transmitBuffer.Bytes(), 0, &address); err != nil {
 				switch err {
 				case syscall.ENETUNREACH: // network is unreachable
+					// pinger.timestampSend = 0
 				case syscall.EHOSTUNREACH: // host is unreachable
+					// pinger.timestampSend = 0
 				case syscall.EACCES: // things like arp failed at L2 ( permission denied )
 					pinger.timestampSend = -1
 				default:
@@ -332,7 +328,9 @@ func (this *TCPNative) Transmit(probe *PingProbe) {
 			if err := syscall.Sendto(this.socket6, this.transmitBuffer.Bytes(), 0, &address); err != nil {
 				switch err {
 				case syscall.ENETUNREACH: // network is unreachable
+					// pinger.timestampSend = 0
 				case syscall.EHOSTUNREACH: // host is unreachable
+					// pinger.timestampSend = 0
 				case syscall.EACCES: // things like arp failed at L2 ( permission denied )
 					pinger.timestampSend = -1
 				default:
